@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ShopoNova Admin V2</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+:root{--ink:#172033;--muted:#667085;--line:#e6e9ef;--pink:#e83e82;--bg:#f5f7fb}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);font:15px system-ui,-apple-system,Segoe UI,sans-serif;color:var(--ink)}
+header{background:#111827;color:white;padding:17px 22px;display:flex;justify-content:space-between;align-items:center;gap:12px}
+header b{font-size:20px}main{max-width:1150px;margin:24px auto;padding:0 16px}.panel{background:#fff;border:1px solid var(--line);border-radius:16px;padding:20px;margin-bottom:18px;box-shadow:0 5px 22px #10182808}
+h1,h2,h3{margin:0 0 14px}p{color:var(--muted)}label{font-size:12px;font-weight:750;display:block;margin:10px 0 5px}
+input,textarea,select{width:100%;padding:11px 12px;border:1px solid #cfd5df;border-radius:10px;font:inherit;background:white}
+textarea{min-height:80px}button{border:0;border-radius:10px;background:var(--pink);color:white;font-weight:750;padding:11px 15px;cursor:pointer}
+button.secondary{background:#344054}button.danger{background:#b42318}button:disabled{opacity:.55;cursor:wait}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}.stat{background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px}.stat strong{font-size:25px;display:block}.muted{color:var(--muted);font-size:13px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.row>*{flex:1}.actions{display:flex;gap:7px;flex-wrap:wrap;margin-top:12px}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:11px 8px;border-bottom:1px solid var(--line);font-size:13px;vertical-align:top}th{color:var(--muted)}
+.hidden{display:none!important}.notice{padding:11px 13px;border-radius:10px;background:#fff4e5;color:#854d0e;margin:10px 0}.ok{background:#ecfdf3;color:#067647}.productImg{width:48px;height:48px;object-fit:cover;border-radius:8px;background:#eee}
+@media(max-width:700px){.grid{grid-template-columns:repeat(2,1fr)}.panel{padding:14px}table{display:block;overflow-x:auto;white-space:nowrap}header{padding:14px}}
+</style></head>
+<body>
+<header><b>ShopoNova <span style="color:#ff8db8">Admin V2</span></b><div class="row" style="flex:0 1 auto"><a href="./index.html" style="color:white">View Store</a><button id="logout" class="secondary hidden">Logout</button></div></header>
+<main>
+<section id="login" class="panel" style="max-width:430px;margin:50px auto">
+<h2>Admin Login</h2><p>Sign in using the administrator account created in your Supabase project.</p>
+<label>Email</label><input id="email" type="email" autocomplete="username">
+<label>Password</label><input id="password" type="password" autocomplete="current-password">
+<div class="actions"><button id="loginBtn">Sign in</button></div><div id="loginMsg" class="muted"></div>
+</section>
+<section id="app" class="hidden">
+<div class="grid">
+<div class="stat"><span class="muted">Products</span><strong id="countProducts">—</strong></div>
+<div class="stat"><span class="muted">Active products</span><strong id="countActive">—</strong></div>
+<div class="stat"><span class="muted">Orders</span><strong id="countOrders">—</strong></div>
+<div class="stat"><span class="muted">Pending orders</span><strong id="countPending">—</strong></div>
+</div>
+<div id="msg" class="notice hidden"></div>
+<section class="panel">
+<h2 id="formTitle">Add Product</h2>
+<div class="row"><div><label>Product name</label><input id="pName" placeholder="Product name"></div><div><label>Category</label><input id="pCategory" placeholder="e.g. Home, Electronics, Fashion"></div></div>
+<div class="row"><div><label>Selling price (₹)</label><input id="pPrice" type="number" min="0"></div><div><label>MRP (₹)</label><input id="pMrp" type="number" min="0"></div></div>
+<label>Image URL</label><input id="pImage" type="url" placeholder="https://...">
+<label>Description</label><textarea id="pDescription"></textarea>
+<label><input id="pActive" type="checkbox" checked style="width:auto"> Active / visible in store</label>
+<div class="actions"><button id="saveProduct">Save Product</button><button id="clearForm" class="secondary">Clear</button></div>
+<div class="muted" style="margin-top:9px">This panel uses the existing products table and does not create or delete database tables.</div>
+</section>
+<section class="panel"><div class="row"><h2 style="flex:2">Products</h2><input id="filter" placeholder="Search products..." style="max-width:260px"></div>
+<div style="overflow-x:auto"><table><thead><tr><th>Product</th><th>Category</th><th>Price / MRP</th><th>Status</th><th>Actions</th></tr></thead><tbody id="products"></tbody></table></div>
+</section>
+<section class="panel"><h2>Orders</h2><p>Recent orders from the existing orders table.</p><div style="overflow-x:auto"><table><thead><tr><th>Order ID</th><th>Customer</th><th>Phone</th><th>Total</th><th>Status</th><th>Date</th></tr></thead><tbody id="orders"></tbody></table></div></section>
+</section>
+</main>
+<script>
+const SB_URL='https://zxfacqpkpukcauycxfry.supabase.co';
+const SB_KEY='sb_publishable_K7_wBwamDGtptc_k_vcUPQ_iDTRDRvX';
+const sb=window.supabase.createClient(SB_URL,SB_KEY);
+let rows=[],editing=null;
+const $=id=>document.getElementById(id);
+function say(t,ok=false){$('msg').textContent=t;$('msg').className='notice'+(ok?' ok':'');$('msg').classList.remove('hidden')}
+function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function reset(){editing=null;$('formTitle').textContent='Add Product';['pName','pCategory','pPrice','pMrp','pImage','pDescription'].forEach(x=>$(x).value='');$('pActive').checked=true;$('saveProduct').textContent='Save Product'}
+function formData(){return {name:$('pName').value.trim(),category:$('pCategory').value.trim()||'General',price:Number($('pPrice').value||0),mrp:Number($('pMrp').value||$('pPrice').value||0),image_url:$('pImage').value.trim(),description:$('pDescription').value.trim(),is_active:$('pActive').checked}}
+async function load(){
+ const pr=await sb.from('products').select('id,name,description,price,mrp,category,image_url,is_active').order('created_at',{ascending:false});
+ if(pr.error){say('Products load error: '+pr.error.message);return}
+ rows=pr.data||[];renderProducts();
+ $('countProducts').textContent=rows.length;$('countActive').textContent=rows.filter(x=>x.is_active).length;
+ const or=await sb.from('orders').select('order_id,total_amount,status,created_at,phone').order('created_at',{ascending:false}).limit(100);
+ if(or.error){$('orders').innerHTML='<tr><td colspan="6">Orders could not load: '+esc(or.error.message)+'</td></tr>';$('countOrders').textContent='—';$('countPending').textContent='—'}
+ else {const orders=or.data||[];$('countOrders').textContent=orders.length;$('countPending').textContent=orders.filter(x=>(x.status||'').toLowerCase()==='pending').length;$('orders').innerHTML=orders.map(o=>`<tr><td>${esc(o.order_id)}</td><td>—</td><td>${esc(o.phone)}</td><td>₹${Number(o.total_amount||0).toLocaleString('en-IN')}</td><td>${esc(o.status)}</td><td>${o.created_at?new Date(o.created_at).toLocaleString('en-IN'):'—'}</td></tr>`).join('')||'<tr><td colspan="6">No orders found.</td></tr>'}
+}
+function renderProducts(){const q=$('filter').value.toLowerCase();const list=rows.filter(p=>(p.name+' '+p.category).toLowerCase().includes(q));$('products').innerHTML=list.map(p=>`<tr><td><div class="row" style="min-width:190px;flex-wrap:nowrap"><img class="productImg" src="${esc(p.image_url||'')}" onerror="this.style.display='none'"><b>${esc(p.name)}</b></div></td><td>${esc(p.category)}</td><td>₹${Number(p.price||0)} / ₹${Number(p.mrp||0)}</td><td>${p.is_active?'Active':'Hidden'}</td><td><div class="actions"><button class="secondary" onclick="editProduct('${p.id}')">Edit</button><button onclick="toggleProduct('${p.id}')">${p.is_active?'Hide':'Show'}</button></div></td></tr>`).join('')||'<tr><td colspan="5">No products.</td></tr>'}
+window.editProduct=id=>{const p=rows.find(x=>x.id===id);if(!p)return;editing=id;$('formTitle').textContent='Edit Product';$('pName').value=p.name||'';$('pCategory').value=p.category||'';$('pPrice').value=p.price||0;$('pMrp').value=p.mrp||0;$('pImage').value=p.image_url||'';$('pDescription').value=p.description||'';$('pActive').checked=!!p.is_active;$('saveProduct').textContent='Update Product';window.scrollTo({top:0,behavior:'smooth'})};
+window.toggleProduct=async id=>{const p=rows.find(x=>x.id===id);if(!p)return;const r=await sb.from('products').update({is_active:!p.is_active}).eq('id',id);if(r.error)say('Update failed: '+r.error.message);else{say('Product visibility updated.',true);await load()}};
+$('saveProduct').onclick=async()=>{const d=formData();if(!d.name||d.price<0){say('Product name and a valid price are required.');return}const r=editing?await sb.from('products').update(d).eq('id',editing):await sb.from('products').insert(d);if(r.error){say('Save failed: '+r.error.message);return}say(editing?'Product updated.':'Product added.',true);reset();await load()};
+$('clearForm').onclick=reset;$('filter').oninput=renderProducts;
+$('loginBtn').onclick=async()=>{const r=await sb.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value});if(r.error){$('loginMsg').textContent=r.error.message;return}showApp()};
+$('logout').onclick=async()=>{await sb.auth.signOut();$('app').classList.add('hidden');$('login').classList.remove('hidden');$('logout').classList.add('hidden')};
+async function showApp(){const {data:{session}}=await sb.auth.getSession();if(!session)return;$('login').classList.add('hidden');$('app').classList.remove('hidden');$('logout').classList.remove('hidden');await load()}
+showApp();
+</script></body></html>
